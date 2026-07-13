@@ -13,6 +13,8 @@ interface AppState {
   selectedSampleId: string;
   status: { tone: "info" | "success" | "warning" | "error"; message: string };
   previewSvg: SVGSVGElement | null;
+  collapsedSegments: Set<number>;
+  previewZoom: number | null;
 }
 
 const options = buildOptions();
@@ -24,11 +26,21 @@ const state: AppState = {
   selectedSampleId: sampleRoutes[0]?.id || "",
   status: { tone: "success", message: "Browser-only workbench loaded." },
   previewSvg: null,
+  collapsedSegments: new Set(),
+  previewZoom: null,
 };
+
+const ZOOM_MIN = 0.25;
+const ZOOM_MAX = 4;
+const ZOOM_STEP = 1.25;
 
 const app = document.querySelector<HTMLDivElement>("#app");
 if (!app) throw new Error("Missing app root.");
 const appRoot = app;
+
+const toastRoot = document.createElement("div");
+toastRoot.className = "toast-root";
+document.body.append(toastRoot);
 
 render();
 
@@ -67,7 +79,7 @@ function render(): void {
       </main>
 
       <footer class="statusbar" data-tone="${state.status.tone}">
-        <span>${escapeHtml(state.status.message)}</span>
+        <span><span class="status-dot"></span>${escapeHtml(state.status.message)}</span>
         <span>${state.analysis.route.segmentCount} segments / ${formatMetric(state.analysis.route.totalLengthM)}m / LOS ${state.route.meta.overallLos}</span>
       </footer>
     </div>
@@ -75,7 +87,15 @@ function render(): void {
 
   const previewMount = document.querySelector<HTMLDivElement>("#preview-mount");
   if (previewMount && state.previewSvg) {
-    previewMount.replaceChildren(state.previewSvg.cloneNode(true));
+    const clone = state.previewSvg.cloneNode(true) as SVGSVGElement;
+    if (state.previewZoom !== null) {
+      const baseWidth = clone.viewBox.baseVal.width || clone.width.baseVal.value || 0;
+      if (baseWidth > 0) {
+        clone.style.width = `${Math.round(baseWidth * state.previewZoom)}px`;
+        clone.style.maxWidth = "none";
+      }
+    }
+    previewMount.replaceChildren(clone);
   }
 
   bindStaticInputs();
@@ -155,6 +175,7 @@ function renderSettings(): string {
 }
 
 function renderSegments(): string {
+  const allCollapsed = state.route.segments.length > 0 && state.collapsedSegments.size >= state.route.segments.length;
   return `
     <section class="card segments-card">
       <div class="card-header">
@@ -162,7 +183,12 @@ function renderSegments(): string {
           <h2>Segments</h2>
           <p>Route sequence updates the rendered diagram immediately.</p>
         </div>
-        ${button("add-segment", "plus", "Segment", "accent")}
+        <div class="card-header-actions">
+          ${state.route.segments.length ? (allCollapsed
+            ? button("expand-all", "chevrons-up-down", "Expand all", "secondary")
+            : button("collapse-all", "chevrons-down-up", "Collapse all", "secondary")) : ""}
+          ${button("add-segment", "plus", "Segment", "accent")}
+        </div>
       </div>
       ${state.route.segments.length ? `
         <div class="segment-list">
@@ -170,7 +196,11 @@ function renderSegments(): string {
         </div>
       ` : `
         <div class="empty-state">
-          <p>No route segments yet.</p>
+          <span class="empty-icon"><i data-lucide="route"></i></span>
+          <div>
+            <h3>No route segments yet</h3>
+            <p>Add the first segment to start sketching the route, or load a sample from the Route panel.</p>
+          </div>
           ${button("add-segment", "plus", "Add Segment", "accent")}
         </div>
       `}
@@ -180,9 +210,11 @@ function renderSegments(): string {
 
 function renderSegmentCard(segment: Route["segments"][number], index: number): string {
   const computed = state.analysis.segments[index];
+  const collapsed = state.collapsedSegments.has(index);
   return `
-    <article class="segment-card">
+    <article class="segment-card ${collapsed ? "is-collapsed" : ""}">
       <div class="segment-title">
+        <button type="button" class="collapse-toggle" data-action="toggle-collapse" data-index="${index}" aria-expanded="${!collapsed}" aria-label="${collapsed ? "Expand" : "Collapse"} segment ${index + 1}"><i data-lucide="chevron-down"></i></button>
         <span class="segment-index">${index + 1}</span>
         <div>
           <h3>Segment ${index + 1}</h3>
@@ -199,6 +231,7 @@ function renderSegmentCard(segment: Route["segments"][number], index: number): s
           <button type="button" class="icon-button danger" data-action="remove-segment" data-index="${index}" aria-label="Delete segment"><i data-lucide="trash-2"></i></button>
         </div>
       </div>
+      ${collapsed ? "" : `
       <div class="grid-four">
         ${fieldNumber("Horizontal (m)", "segment", "lengthM", segment.lengthM, 0.1, index)}
         ${fieldSelect("Target Level", "segment", "targetLevel", segment.targetLevel, [{ value: "", label: "Custom" }, ...levelOptions()], false, index)}
@@ -215,19 +248,31 @@ function renderSegmentCard(segment: Route["segments"][number], index: number): s
         ${stat("Impedance", `${formatMetric(computed?.impedanceS)}s`)}
         ${stat("Flow", `${formatMetric(computed?.flowPerMinPerM)}/min/m`)}
       </div>
+      `}
     </article>
   `;
 }
 
 function renderPreviewPanel(): string {
   const validation = state.analysis.validation;
-  const issues = [...validation.errors, ...validation.rendererErrors, ...validation.warnings];
+  const issues = [
+    ...[...validation.errors, ...validation.rendererErrors].map((message) => ({ message, severity: "error" })),
+    ...validation.warnings.map((message) => ({ message, severity: "warning" })),
+  ];
+  const errorCount = validation.errors.length + validation.rendererErrors.length;
+  const zoomLabel = state.previewZoom === null ? "Fit" : `${Math.round(state.previewZoom * 100)}%`;
   return `
     <section class="card preview-card">
       <div class="card-header">
         <div>
           <h2>Live Preview</h2>
           <p>Clean transport-diagram style with inline vector pictograms.</p>
+        </div>
+        <div class="preview-toolbar" aria-label="Preview zoom controls">
+          <button type="button" class="icon-button ${state.previewZoom === null ? "is-active" : ""}" data-action="zoom-fit" aria-label="Fit diagram to panel"><i data-lucide="maximize"></i></button>
+          <button type="button" class="icon-button" data-action="zoom-out" aria-label="Zoom out"><i data-lucide="zoom-out"></i></button>
+          <span class="zoom-label">${zoomLabel}</span>
+          <button type="button" class="icon-button" data-action="zoom-in" aria-label="Zoom in"><i data-lucide="zoom-in"></i></button>
         </div>
       </div>
       <div id="preview-mount" class="preview-mount" aria-label="Rendered JLOS diagram"></div>
@@ -248,9 +293,14 @@ function renderPreviewPanel(): string {
       </div>
     </section>
 
-    <section class="message-panel ${issues.length ? validation.errors.length ? "errors" : "warnings" : "success"}">
-      <h2>${issues.length ? "Validation" : "Ready"}</h2>
-      ${issues.length ? `<ol>${issues.map((issue) => `<li>${escapeHtml(issue)}</li>`).join("")}</ol>` : `<p>SVG and PNG export are ready.</p>`}
+    <section class="message-panel ${issues.length ? errorCount ? "errors" : "warnings" : "success"}">
+      <h2>${issues.length ? `Validation <span class="count-badge">${issues.length}</span>` : "Ready"}</h2>
+      ${issues.length ? `<ol>${issues.map((issue) => `
+        <li data-severity="${issue.severity}">
+          <i data-lucide="${issue.severity === "error" ? "circle-alert" : "triangle-alert"}"></i>
+          <span>${escapeHtml(issue.message)}</span>
+        </li>
+      `).join("")}</ol>` : `<p>SVG and PNG export are ready.</p>`}
     </section>
   `;
 }
@@ -297,14 +347,34 @@ appRoot.addEventListener("click", async (event) => {
     updateRoute("Added a segment.");
   } else if (action === "remove-segment") {
     state.route.segments.splice(index, 1);
+    state.collapsedSegments = shiftCollapsed(index, -1);
     updateRoute("Removed a segment.");
   } else if (action === "duplicate-segment") {
     state.route.segments.splice(index + 1, 0, structuredClone(state.route.segments[index]));
+    state.collapsedSegments = shiftCollapsed(index + 1, 1);
     updateRoute("Duplicated a segment.");
   } else if (action === "move-up") {
     moveSegment(index, -1);
   } else if (action === "move-down") {
     moveSegment(index, 1);
+  } else if (action === "toggle-collapse") {
+    if (state.collapsedSegments.has(index)) state.collapsedSegments.delete(index);
+    else state.collapsedSegments.add(index);
+    render();
+  } else if (action === "collapse-all") {
+    state.collapsedSegments = new Set(state.route.segments.map((_, i) => i));
+    render();
+  } else if (action === "expand-all") {
+    state.collapsedSegments.clear();
+    render();
+  } else if (action === "zoom-fit") {
+    state.previewZoom = null;
+    render();
+  } else if (action === "zoom-in" || action === "zoom-out") {
+    const current = state.previewZoom ?? 1;
+    const next = action === "zoom-in" ? current * ZOOM_STEP : current / ZOOM_STEP;
+    state.previewZoom = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, next));
+    render();
   } else if (action === "ratio") {
     applyRatio(target.dataset.value || "auto");
   }
@@ -343,7 +413,7 @@ appRoot.addEventListener("change", (event) => {
     (segment as unknown as Record<string, unknown>)[field || ""] = value;
     if (field === "verticalM") segment.targetLevel = "";
   }
-  updateRoute("Updated route model.");
+  updateRoute("Updated route model.", false);
 });
 
 async function handleJsonImport(event: Event): Promise<void> {
@@ -366,15 +436,16 @@ function applyRoute(route: unknown, message: string, sampleId: string): void {
   state.route = next.route;
   state.analysis = next.analysis;
   state.selectedSampleId = sampleId;
+  state.collapsedSegments.clear();
   setStatus(message, next.analysis.validation.errors.length ? "warning" : "success");
   render();
 }
 
-function updateRoute(message: string): void {
+function updateRoute(message: string, toast = true): void {
   const next = analyzeRoute(state.route);
   state.route = next.route;
   state.analysis = next.analysis;
-  setStatus(message, next.analysis.validation.errors.length ? "warning" : "success");
+  setStatus(message, next.analysis.validation.errors.length ? "warning" : "success", toast);
   render();
 }
 
@@ -383,7 +454,22 @@ function moveSegment(index: number, direction: number): void {
   if (nextIndex < 0 || nextIndex >= state.route.segments.length) return;
   const [segment] = state.route.segments.splice(index, 1);
   state.route.segments.splice(nextIndex, 0, segment);
+  const wasCollapsed = state.collapsedSegments.has(index);
+  const otherCollapsed = state.collapsedSegments.has(nextIndex);
+  state.collapsedSegments.delete(index);
+  state.collapsedSegments.delete(nextIndex);
+  if (wasCollapsed) state.collapsedSegments.add(nextIndex);
+  if (otherCollapsed) state.collapsedSegments.add(index);
   updateRoute("Reordered segments.");
+}
+
+function shiftCollapsed(fromIndex: number, offset: number): Set<number> {
+  const next = new Set<number>();
+  state.collapsedSegments.forEach((i) => {
+    if (offset < 0 && i === fromIndex) return;
+    next.add(i >= fromIndex ? i + offset : i);
+  });
+  return next;
 }
 
 function applyRatio(value: string): void {
@@ -402,8 +488,23 @@ function readInputValue(target: HTMLInputElement | HTMLSelectElement): string | 
   return target.value;
 }
 
-function setStatus(message: string, tone: AppState["status"]["tone"]): void {
+function setStatus(message: string, tone: AppState["status"]["tone"], toast = true): void {
   state.status = { message, tone };
+  if (toast) showToast(message, tone);
+}
+
+function showToast(message: string, tone: AppState["status"]["tone"]): void {
+  while (toastRoot.children.length >= 4) toastRoot.firstElementChild?.remove();
+  const toast = document.createElement("div");
+  toast.className = "toast";
+  toast.dataset.tone = tone;
+  toast.setAttribute("role", "status");
+  toast.textContent = message;
+  toastRoot.append(toast);
+  window.setTimeout(() => {
+    toast.classList.add("is-leaving");
+    window.setTimeout(() => toast.remove(), 220);
+  }, 3000);
 }
 
 function levelOptions() {
