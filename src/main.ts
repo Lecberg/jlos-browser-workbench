@@ -100,7 +100,15 @@ function render(): void {
 
   bindStaticInputs();
   createIcons({ icons });
+  syncTopbarHeight();
 }
+
+function syncTopbarHeight(): void {
+  const topbar = appRoot.querySelector<HTMLElement>(".topbar");
+  if (topbar) document.documentElement.style.setProperty("--topbar-h", `${topbar.offsetHeight}px`);
+}
+
+window.addEventListener("resize", syncTopbarHeight);
 
 function renderSettings(): string {
   return `

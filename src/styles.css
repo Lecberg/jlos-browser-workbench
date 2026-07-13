@@ -25,6 +25,7 @@
   --radius-lg: 14px;
   --radius-pill: 999px;
   --speed: 160ms;
+  --topbar-h: 60px;
 }
 
 * {
@@ -68,15 +69,20 @@ select {
 
 .topbar {
   position: sticky;
-  top: 12px;
+  top: 0;
   z-index: 20;
   min-height: 60px;
   display: flex;
   gap: 16px;
   justify-content: space-between;
   align-items: center;
+  margin: -14px -14px 0;
   padding: 10px 14px;
-  background: rgba(255, 255, 255, 0.92);
+  border-top: 0;
+  border-right: 0;
+  border-left: 0;
+  border-radius: 0;
+  background: rgba(255, 255, 255, 0.94);
   backdrop-filter: blur(8px);
 }
 
@@ -238,7 +244,7 @@ h3 {
 
 .workspace {
   display: grid;
-  grid-template-columns: 330px minmax(0, 1fr) 420px;
+  grid-template-columns: minmax(280px, 330px) minmax(0, 1fr) minmax(330px, 420px);
   gap: 14px;
   align-items: start;
 }
@@ -256,8 +262,8 @@ h3 {
 .settings-panel,
 .preview-panel {
   position: sticky;
-  top: 88px;
-  max-height: calc(100vh - 114px);
+  top: calc(var(--topbar-h) + 14px);
+  max-height: calc(100vh - var(--topbar-h) - 28px);
   overflow: auto;
   scrollbar-gutter: stable;
 }
@@ -839,7 +845,7 @@ h3 {
   }
 }
 
-@media (max-width: 1460px) {
+@media (max-width: 1240px) {
   .workspace {
     grid-template-columns: 320px minmax(0, 1fr);
   }
@@ -876,7 +882,8 @@ h3 {
   }
 
   .topbar {
-    top: 8px;
+    top: 0;
+    margin: -8px -8px 0;
     align-items: stretch;
     flex-direction: column;
   }
