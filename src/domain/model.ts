@@ -123,6 +123,7 @@ export function defaultSegment(): RouteSegment {
   return {
     lengthM: 10,
     verticalM: 0,
+    turnDeg: 0,
     weather: "open",
     startMarker: "none",
     midMarker: "none",
@@ -367,6 +368,7 @@ function computeRouteMetrics(route: Route): Metrics {
       endElevationM: endSegmentElevation,
       lengthM,
       verticalM,
+      turnDeg: segment.turnDeg,
       pathLengthM,
       travelTimeS,
       impedanceS,
@@ -467,6 +469,7 @@ function normalizeSegment(value: Record<string, unknown>): RouteSegment {
   return {
     lengthM: roundMeasure(value.lengthM, 0),
     verticalM: roundMeasure(value.verticalM, 0),
+    turnDeg: normalizeTurnDeg(value.turnDeg),
     weather: normalizeWeather(value.weather, "open"),
     startMarker,
     midMarker,
@@ -480,6 +483,11 @@ function normalizeSegment(value: Record<string, unknown>): RouteSegment {
     legacyLos: normalizeLegacyLos(value.legacyLos),
     computed: emptySegmentComputed(),
   };
+}
+
+function normalizeTurnDeg(input: unknown): number {
+  const value = roundMeasure(input, 0);
+  return Math.max(-180, Math.min(180, value));
 }
 
 function inferSegmentKind(startMarker: string, midMarker: string): SegmentKind {

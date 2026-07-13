@@ -4,7 +4,10 @@ import { sampleRoutes } from "./data/samples";
 import { buildOptions, createDefaultRoute, defaultSegment, analyzeRoute, routeToCsv } from "./domain/model";
 import type { Analysis, AppOptions, Route } from "./domain/types";
 import { defaultDiagramTheme } from "./renderer/theme";
+import { renderRouteAxonSvg } from "./renderer/axonRenderer";
 import { downloadBlob, exportPng, exportSvg, renderRouteSvg } from "./renderer/svgRenderer";
+
+type ViewMode = "section" | "axon";
 
 interface AppState {
   route: Route;
@@ -15,6 +18,7 @@ interface AppState {
   previewSvg: SVGSVGElement | null;
   collapsedSegments: Set<number>;
   previewZoom: number | null;
+  viewMode: ViewMode;
 }
 
 const options = buildOptions();
@@ -28,7 +32,16 @@ const state: AppState = {
   previewSvg: null,
   collapsedSegments: new Set(),
   previewZoom: null,
+  viewMode: "section",
 };
+
+const TURN_OPTIONS = [
+  { value: "-90", label: "Left 90°" },
+  { value: "-45", label: "Left 45°" },
+  { value: "0", label: "Straight" },
+  { value: "45", label: "Right 45°" },
+  { value: "90", label: "Right 90°" },
+];
 
 const ZOOM_MIN = 0.25;
 const ZOOM_MAX = 4;
@@ -45,7 +58,9 @@ document.body.append(toastRoot);
 render();
 
 function render(): void {
-  state.previewSvg = renderRouteSvg(state.route, state.analysis, defaultDiagramTheme);
+  state.previewSvg = state.viewMode === "axon"
+    ? renderRouteAxonSvg(state.route, state.analysis, defaultDiagramTheme)
+    : renderRouteSvg(state.route, state.analysis, defaultDiagramTheme);
   appRoot.innerHTML = `
     <div class="app-shell">
       <header class="topbar">
@@ -244,6 +259,7 @@ function renderSegmentCard(segment: Route["segments"][number], index: number): s
         ${fieldNumber("Horizontal (m)", "segment", "lengthM", segment.lengthM, 0.1, index)}
         ${fieldSelect("Target Level", "segment", "targetLevel", segment.targetLevel, [{ value: "", label: "Custom" }, ...levelOptions()], false, index)}
         ${fieldNumber("Vertical (m)", "segment", "verticalM", segment.verticalM, 0.1, index, Boolean(segment.targetLevel))}
+        ${fieldSelect("Turn (3D)", "segment", "turnDeg", String(segment.turnDeg), turnOptions(segment.turnDeg), false, index)}
         ${fieldSelect("Weather", "segment", "weather", segment.weather, state.options.weatherOptions, false, index)}
         ${fieldSelect("Start Marker", "segment", "startMarker", segment.startMarker, state.options.startMarkers, false, index)}
         ${fieldSelect("Mid Marker", "segment", "midMarker", segment.midMarker, state.options.midMarkers, false, index)}
@@ -274,9 +290,13 @@ function renderPreviewPanel(): string {
       <div class="card-header">
         <div>
           <h2>Live Preview</h2>
-          <p>Clean transport-diagram style with inline vector pictograms.</p>
+          <p>${state.viewMode === "axon" ? "Axonometric 3D route view. Set segment turns to shape the plan." : "Clean transport-diagram style with inline vector pictograms."}</p>
         </div>
-        <div class="preview-toolbar" aria-label="Preview zoom controls">
+        <div class="preview-toolbar" aria-label="Preview view and zoom controls">
+          <div class="segmented" aria-label="Preview view mode">
+            <button type="button" data-action="view-mode" data-value="section" class="${state.viewMode === "section" ? "is-active" : ""}">Section</button>
+            <button type="button" data-action="view-mode" data-value="axon" class="${state.viewMode === "axon" ? "is-active" : ""}">3D</button>
+          </div>
           <button type="button" class="icon-button ${state.previewZoom === null ? "is-active" : ""}" data-action="zoom-fit" aria-label="Fit diagram to panel"><i data-lucide="maximize"></i></button>
           <button type="button" class="icon-button" data-action="zoom-out" aria-label="Zoom out"><i data-lucide="zoom-out"></i></button>
           <span class="zoom-label">${zoomLabel}</span>
@@ -375,6 +395,13 @@ appRoot.addEventListener("click", async (event) => {
   } else if (action === "expand-all") {
     state.collapsedSegments.clear();
     render();
+  } else if (action === "view-mode") {
+    const nextMode = target.dataset.value === "axon" ? "axon" : "section";
+    if (nextMode !== state.viewMode) {
+      state.viewMode = nextMode;
+      setStatus(nextMode === "axon" ? "Switched to 3D axonometric view." : "Switched to section view.", "info");
+      render();
+    }
   } else if (action === "zoom-fit") {
     state.previewZoom = null;
     render();
@@ -517,6 +544,12 @@ function showToast(message: string, tone: AppState["status"]["tone"]): void {
 
 function levelOptions() {
   return state.route.levels.filter((level) => level.label).map((level) => ({ value: level.label, label: level.label }));
+}
+
+function turnOptions(turnDeg: number) {
+  const value = String(turnDeg);
+  if (TURN_OPTIONS.some((option) => option.value === value)) return TURN_OPTIONS;
+  return [{ value, label: `${turnDeg}°` }, ...TURN_OPTIONS];
 }
 
 function fieldText(label: string, kind: string, fieldName: string, value: unknown, index: number | string = ""): string {
