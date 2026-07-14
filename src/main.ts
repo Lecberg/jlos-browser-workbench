@@ -18,6 +18,7 @@ interface AppState {
   previewSvg: SVGSVGElement | null;
   collapsedSegments: Set<number>;
   previewZoom: number | null;
+  previewModalOpen: boolean;
   viewMode: ViewMode;
 }
 
@@ -32,6 +33,7 @@ const state: AppState = {
   previewSvg: null,
   collapsedSegments: new Set(),
   previewZoom: null,
+  previewModalOpen: false,
   viewMode: "section",
 };
 
@@ -98,10 +100,16 @@ function render(): void {
         <span>${state.analysis.route.segmentCount} segments / ${formatMetric(state.analysis.route.totalLengthM)}m / LOS ${state.route.meta.overallLos}</span>
       </footer>
     </div>
+    ${state.previewModalOpen ? renderPreviewModal() : ""}
   `;
 
   const previewMount = document.querySelector<HTMLDivElement>("#preview-mount");
   if (previewMount && state.previewSvg) {
+    previewMount.replaceChildren(state.previewSvg.cloneNode(true) as SVGSVGElement);
+  }
+
+  const modalMount = document.querySelector<HTMLDivElement>("#preview-modal-mount");
+  if (modalMount && state.previewSvg) {
     const clone = state.previewSvg.cloneNode(true) as SVGSVGElement;
     if (state.previewZoom !== null) {
       const baseWidth = clone.viewBox.baseVal.width || clone.width.baseVal.value || 0;
@@ -110,7 +118,7 @@ function render(): void {
         clone.style.maxWidth = "none";
       }
     }
-    previewMount.replaceChildren(clone);
+    modalMount.replaceChildren(clone);
   }
 
   bindStaticInputs();
@@ -124,6 +132,13 @@ function syncTopbarHeight(): void {
 }
 
 window.addEventListener("resize", syncTopbarHeight);
+
+window.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && state.previewModalOpen) {
+    state.previewModalOpen = false;
+    render();
+  }
+});
 
 function renderSettings(): string {
   return `
@@ -284,7 +299,6 @@ function renderPreviewPanel(): string {
     ...validation.warnings.map((message) => ({ message, severity: "warning" })),
   ];
   const errorCount = validation.errors.length + validation.rendererErrors.length;
-  const zoomLabel = state.previewZoom === null ? "Fit" : `${Math.round(state.previewZoom * 100)}%`;
   return `
     <section class="card preview-card">
       <div class="card-header">
@@ -296,10 +310,9 @@ function renderPreviewPanel(): string {
             <button type="button" data-action="view-mode" data-value="section" class="${state.viewMode === "section" ? "is-active" : ""}">Section</button>
             <button type="button" data-action="view-mode" data-value="axon" class="${state.viewMode === "axon" ? "is-active" : ""}">3D</button>
           </div>
-          <button type="button" class="icon-button ${state.previewZoom === null ? "is-active" : ""}" data-action="zoom-fit" aria-label="Fit diagram to panel"><i data-lucide="maximize"></i></button>
-          <button type="button" class="icon-button" data-action="zoom-out" aria-label="Zoom out"><i data-lucide="zoom-out"></i></button>
-          <span class="zoom-label">${zoomLabel}</span>
-          <button type="button" class="icon-button" data-action="zoom-in" aria-label="Zoom in"><i data-lucide="zoom-in"></i></button>
+          <button type="button" class="icon-button" data-action="open-preview-modal" aria-label="Open zoom preview window"><i data-lucide="maximize"></i></button>
+          <button type="button" class="icon-button" data-action="zoom-out" aria-label="Zoom out in preview window"><i data-lucide="zoom-out"></i></button>
+          <button type="button" class="icon-button" data-action="zoom-in" aria-label="Zoom in in preview window"><i data-lucide="zoom-in"></i></button>
         </div>
       </div>
       <div id="preview-mount" class="preview-mount" aria-label="Rendered JLOS diagram"></div>
@@ -329,6 +342,27 @@ function renderPreviewPanel(): string {
         </li>
       `).join("")}</ol>` : `<p>SVG and PNG export are ready.</p>`}
     </section>
+  `;
+}
+
+function renderPreviewModal(): string {
+  const zoomLabel = state.previewZoom === null ? "Fit" : `${Math.round(state.previewZoom * 100)}%`;
+  return `
+    <div class="preview-modal-overlay" data-action="close-preview-modal" role="presentation">
+      <div class="preview-modal" data-action="modal-noop" role="dialog" aria-modal="true" aria-label="Zoom preview window">
+        <div class="preview-modal-header">
+          <h2>${escapeHtml(state.route.meta.routeName)} — ${state.viewMode === "axon" ? "3D view" : "Section view"}</h2>
+          <div class="preview-toolbar" aria-label="Zoom preview controls">
+            <button type="button" class="icon-button ${state.previewZoom === null ? "is-active" : ""}" data-action="zoom-fit" aria-label="Fit diagram to window"><i data-lucide="maximize"></i></button>
+            <button type="button" class="icon-button" data-action="zoom-out" aria-label="Zoom out"><i data-lucide="zoom-out"></i></button>
+            <span class="zoom-label">${zoomLabel}</span>
+            <button type="button" class="icon-button" data-action="zoom-in" aria-label="Zoom in"><i data-lucide="zoom-in"></i></button>
+            <button type="button" class="icon-button" data-action="close-preview-modal" aria-label="Close zoom preview"><i data-lucide="x"></i></button>
+          </div>
+        </div>
+        <div id="preview-modal-mount" class="preview-modal-mount" aria-label="Zoomed JLOS diagram"></div>
+      </div>
+    </div>
   `;
 }
 
@@ -401,10 +435,20 @@ appRoot.addEventListener("click", async (event) => {
       setStatus(nextMode === "axon" ? "Switched to 3D axonometric view." : "Switched to section view.", "info");
       render();
     }
+  } else if (action === "open-preview-modal") {
+    state.previewModalOpen = true;
+    state.previewZoom = null;
+    render();
+  } else if (action === "close-preview-modal") {
+    state.previewModalOpen = false;
+    render();
+  } else if (action === "modal-noop") {
+    return;
   } else if (action === "zoom-fit") {
     state.previewZoom = null;
     render();
   } else if (action === "zoom-in" || action === "zoom-out") {
+    state.previewModalOpen = true;
     const current = state.previewZoom ?? 1;
     const next = action === "zoom-in" ? current * ZOOM_STEP : current / ZOOM_STEP;
     state.previewZoom = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, next));
