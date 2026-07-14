@@ -598,6 +598,21 @@ h3 {
   gap: 6px;
 }
 
+.preview-toolbar .view-toggle {
+  grid-template-columns: repeat(2, auto);
+  margin-top: 0;
+  margin-right: 4px;
+  gap: 2px;
+  padding: 3px;
+}
+
+.preview-toolbar .view-toggle button {
+  min-height: 24px;
+  padding: 0 10px;
+  font-size: 0.72rem;
+  white-space: nowrap;
+}
+
 .preview-toolbar .zoom-label {
   min-width: 44px;
   color: var(--muted);
@@ -616,6 +631,61 @@ h3 {
   border-color: var(--accent);
   background: var(--accent-soft);
   color: var(--accent-strong);
+}
+
+.preview-modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 28px;
+  background: rgba(15, 23, 42, 0.55);
+}
+
+.preview-modal {
+  display: flex;
+  flex-direction: column;
+  width: min(1500px, 100%);
+  height: min(92vh, 100%);
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: #fff;
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.35);
+}
+
+.preview-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.preview-modal-header h2 {
+  font-size: 0.95rem;
+  font-weight: 800;
+}
+
+.preview-modal-mount {
+  flex: 1;
+  overflow: auto;
+  padding: 16px;
+  background:
+    linear-gradient(rgba(16, 24, 40, 0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(16, 24, 40, 0.03) 1px, transparent 1px),
+    #fff;
+  background-size: 20px 20px;
+}
+
+.preview-modal-mount svg {
+  display: block;
+  margin: 0 auto;
+  max-width: 100%;
+  height: auto;
 }
 
 .preview-mount {

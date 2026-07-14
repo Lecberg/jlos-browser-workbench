@@ -58,6 +58,7 @@ export interface SegmentComputed {
 export interface RouteSegment {
   lengthM: number;
   verticalM: number;
+  turnDeg: number;
   weather: Weather;
   startMarker: string;
   midMarker: string;
@@ -101,6 +102,7 @@ export interface ComputedSegment extends SegmentComputed {
   legacyLos: string;
   lengthM: number;
   verticalM: number;
+  turnDeg: number;
   effectiveWidthM: number;
   fixedDelayS: number;
   queueDelayS: number;
