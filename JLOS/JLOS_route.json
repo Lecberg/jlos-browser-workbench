@@ -72,8 +72,7 @@
         "impedanceS": 0,
         "los": "A",
         "flowPerMinPerM": 0
-      },
-      "turnDeg": 0
+      }
     },
     {
       "lengthM": 34,
@@ -97,8 +96,7 @@
         "impedanceS": 0,
         "los": "C",
         "flowPerMinPerM": 0
-      },
-      "turnDeg": 0
+      }
     },
     {
       "lengthM": 26,
@@ -122,8 +120,7 @@
         "impedanceS": 0,
         "los": "B",
         "flowPerMinPerM": 0
-      },
-      "turnDeg": 45
+      }
     },
     {
       "lengthM": 17,
@@ -147,8 +144,7 @@
         "impedanceS": 0,
         "los": "C",
         "flowPerMinPerM": 0
-      },
-      "turnDeg": 0
+      }
     },
     {
       "lengthM": 125,
@@ -172,8 +168,7 @@
         "impedanceS": 0,
         "los": "B",
         "flowPerMinPerM": 0
-      },
-      "turnDeg": -45
+      }
     },
     {
       "lengthM": 13,
@@ -197,8 +192,7 @@
         "impedanceS": 0,
         "los": "A",
         "flowPerMinPerM": 0
-      },
-      "turnDeg": 0
+      }
     },
     {
       "lengthM": 17,
@@ -222,8 +216,7 @@
         "impedanceS": 0,
         "los": "B",
         "flowPerMinPerM": 0
-      },
-      "turnDeg": 45
+      }
     },
     {
       "lengthM": 23,
@@ -247,8 +240,7 @@
         "impedanceS": 0,
         "los": "A",
         "flowPerMinPerM": 0
-      },
-      "turnDeg": 0
+      }
     },
     {
       "lengthM": 23,
@@ -272,8 +264,7 @@
         "impedanceS": 0,
         "los": "A",
         "flowPerMinPerM": 0
-      },
-      "turnDeg": 90
+      }
     },
     {
       "lengthM": 17,
@@ -297,8 +288,7 @@
         "impedanceS": 0,
         "los": "B",
         "flowPerMinPerM": 0
-      },
-      "turnDeg": 0
+      }
     },
     {
       "lengthM": 11,
@@ -322,8 +312,7 @@
         "impedanceS": 0,
         "los": "A",
         "flowPerMinPerM": 0
-      },
-      "turnDeg": -45
+      }
     },
     {
       "lengthM": 102,
@@ -347,8 +336,7 @@
         "impedanceS": 0,
         "los": "B",
         "flowPerMinPerM": 0
-      },
-      "turnDeg": 0
+      }
     },
     {
       "lengthM": 35,
@@ -372,8 +360,7 @@
         "impedanceS": 0,
         "los": "A",
         "flowPerMinPerM": 0
-      },
-      "turnDeg": -45
+      }
     },
     {
       "lengthM": 17,
@@ -397,8 +384,7 @@
         "impedanceS": 0,
         "los": "B",
         "flowPerMinPerM": 0
-      },
-      "turnDeg": 0
+      }
     },
     {
       "lengthM": 10,
@@ -422,8 +408,7 @@
         "impedanceS": 0,
         "los": "A",
         "flowPerMinPerM": 0
-      },
-      "turnDeg": 45
+      }
     }
   ],
   "computed": {

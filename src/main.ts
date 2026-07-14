@@ -37,14 +37,6 @@ const state: AppState = {
   viewMode: "section",
 };
 
-const TURN_OPTIONS = [
-  { value: "-90", label: "Left 90°" },
-  { value: "-45", label: "Left 45°" },
-  { value: "0", label: "Straight" },
-  { value: "45", label: "Right 45°" },
-  { value: "90", label: "Right 90°" },
-];
-
 const ZOOM_MIN = 0.25;
 const ZOOM_MAX = 4;
 const ZOOM_STEP = 1.25;
@@ -274,7 +266,6 @@ function renderSegmentCard(segment: Route["segments"][number], index: number): s
         ${fieldNumber("Horizontal (m)", "segment", "lengthM", segment.lengthM, 0.1, index)}
         ${fieldSelect("Target Level", "segment", "targetLevel", segment.targetLevel, [{ value: "", label: "Custom" }, ...levelOptions()], false, index)}
         ${fieldNumber("Vertical (m)", "segment", "verticalM", segment.verticalM, 0.1, index, Boolean(segment.targetLevel))}
-        ${fieldSelect("Turn (3D)", "segment", "turnDeg", String(segment.turnDeg), turnOptions(segment.turnDeg), false, index)}
         ${fieldSelect("Weather", "segment", "weather", segment.weather, state.options.weatherOptions, false, index)}
         ${fieldSelect("Start Marker", "segment", "startMarker", segment.startMarker, state.options.startMarkers, false, index)}
         ${fieldSelect("Mid Marker", "segment", "midMarker", segment.midMarker, state.options.midMarkers, false, index)}
@@ -587,12 +578,6 @@ function showToast(message: string, tone: AppState["status"]["tone"]): void {
 
 function levelOptions() {
   return state.route.levels.filter((level) => level.label).map((level) => ({ value: level.label, label: level.label }));
-}
-
-function turnOptions(turnDeg: number) {
-  const value = String(turnDeg);
-  if (TURN_OPTIONS.some((option) => option.value === value)) return TURN_OPTIONS;
-  return [{ value, label: `${turnDeg}°` }, ...TURN_OPTIONS];
 }
 
 function fieldText(label: string, kind: string, fieldName: string, value: unknown, index: number | string = ""): string {
