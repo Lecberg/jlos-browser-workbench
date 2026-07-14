@@ -10,7 +10,9 @@ The generated diagrams use a cleaner contemporary transport-diagram style: muted
 
 ![JLOS Browser Workbench overview](docs/screenshots/workbench-overview.png)
 
-![Generated JLOS route diagram](docs/screenshots/generated-diagram.png)
+![Generated JLOS route diagram (section view)](docs/screenshots/generated-diagram.png)
+
+![Generated JLOS route diagram (3D axonometric view)](docs/screenshots/generated-diagram-3d.svg)
 
 ## Features
 
