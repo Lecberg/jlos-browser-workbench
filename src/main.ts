@@ -290,7 +290,6 @@ function renderPreviewPanel(): string {
       <div class="card-header">
         <div>
           <h2>Live Preview</h2>
-          <p>${state.viewMode === "axon" ? "Axonometric 3D route view. Set segment turns to shape the plan." : "Clean transport-diagram style with inline vector pictograms."}</p>
         </div>
         <div class="preview-toolbar" aria-label="Preview view and zoom controls">
           <div class="segmented view-toggle" aria-label="Preview view mode">
