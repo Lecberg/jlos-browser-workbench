@@ -9,7 +9,7 @@ const ISO_SIN = Math.sin(Math.PI / 6);
 const RIBBON_WIDTH_PX = 16;
 const SLAB_PADDING_M = 10;
 const SLAB_LEVEL_TOLERANCE_M = 0.3;
-const MARGIN_TOP = 110;
+const MARGIN_TOP = 190;
 const MARGIN_BOTTOM = 50;
 const MARGIN_LEFT = 90;
 const MARGIN_RIGHT = 130;
@@ -194,8 +194,9 @@ function drawSlabs(parent: SVGElement, slabs: Slab[], project: Projector, theme:
       "stroke-width": 1.2,
       "stroke-linejoin": "round",
     }));
-    const [labelX, labelY] = corners[0];
-    parent.appendChild(text(slab.label, labelX - 10, labelY, { "font-size": 11, "text-anchor": "end", fill: theme.muted, "font-weight": 700 }));
+    // Front-left corner: below the route on screen, clear of raised marker callouts.
+    const [labelX, labelY] = corners[3];
+    parent.appendChild(text(slab.label, labelX - 10, labelY + 4, { "font-size": 11, "text-anchor": "end", fill: theme.muted, "font-weight": 700 }));
   });
 }
 
@@ -225,36 +226,44 @@ function drawRibbons(parent: SVGElement, route: Route, polyline: RoutePolyline, 
   const halfWidthM = RIBBON_WIDTH_PX / (2 * hpx);
   const ordered = [...polyline.segments].sort((a, b) => segmentDepth(a) - segmentDepth(b));
 
+  // Layered passes so a later segment's white halo never slices the
+  // color, hatch, or centerline of an adjacent segment at the junction.
+  ordered.forEach((segment) => {
+    const routeSegment = route.segments[segment.index];
+    if (routeSegment?.weather === "air_conditioned") {
+      const underlay = ribbonQuad(segment, halfWidthM * 1.7).map(project);
+      parent.appendChild(polygon(underlay, { fill: hexToRgba(theme.airConditioned, 0.55), stroke: "none" }));
+    }
+  });
+
+  ordered.forEach((segment) => {
+    if (!route.segments[segment.index]) return;
+    const quad = ribbonQuad(segment, halfWidthM).map(project);
+    parent.appendChild(polygon(quad, { fill: "#FFFFFF", stroke: "#FFFFFF", "stroke-width": 6, "stroke-linejoin": "round" }));
+  });
+
   ordered.forEach((segment) => {
     const routeSegment = route.segments[segment.index];
     if (!routeSegment) return;
     const quad = ribbonQuad(segment, halfWidthM).map(project);
-    const segmentGroup = group();
-    parent.appendChild(segmentGroup);
-
-    if (routeSegment.weather === "air_conditioned") {
-      const underlay = ribbonQuad(segment, halfWidthM * 1.7).map(project);
-      segmentGroup.appendChild(polygon(underlay, { fill: hexToRgba(theme.airConditioned, 0.55), stroke: "none" }));
-    }
-
-    segmentGroup.appendChild(polygon(quad, { fill: "#FFFFFF", stroke: "#FFFFFF", "stroke-width": 6, "stroke-linejoin": "round" }));
-    segmentGroup.appendChild(polygon(quad, {
+    parent.appendChild(polygon(quad, {
       fill: hexToRgba(theme.los[routeSegment.los], 0.85),
       stroke: theme.los[routeSegment.los],
       "stroke-width": 1,
       "stroke-linejoin": "round",
     }));
-
     if (routeSegment.weather === "sheltered" || routeSegment.weather === "air_conditioned") {
-      segmentGroup.appendChild(polygon(quad, { fill: "url(#shelter-hatch)", stroke: "none", opacity: 0.55 }));
+      parent.appendChild(polygon(quad, { fill: "url(#shelter-hatch)", stroke: "none", opacity: 0.55 }));
     }
+    drawInclineTicks(parent, routeSegment, segment, halfWidthM, project, theme);
+  });
 
-    drawInclineTicks(segmentGroup, routeSegment, segment, halfWidthM, project, theme);
-
+  ordered.forEach((segment) => {
+    if (!route.segments[segment.index]) return;
     const [x1, y1] = project(segment.start);
     const [x2, y2] = project(segment.end);
-    segmentGroup.appendChild(line(x1, y1, x2, y2, { stroke: theme.routeStroke, "stroke-width": 2.6, "stroke-linecap": "round" }));
-    segmentGroup.appendChild(circle(x1, y1, 4, { fill: theme.routeStroke }));
+    parent.appendChild(line(x1, y1, x2, y2, { stroke: theme.routeStroke, "stroke-width": 2.6, "stroke-linecap": "round" }));
+    parent.appendChild(circle(x1, y1, 4, { fill: theme.routeStroke }));
   });
 
   const [endX, endY] = project(polyline.points[polyline.points.length - 1]);
@@ -296,7 +305,21 @@ function segmentDepth(segment: PolylineSegment): number {
   return planDepth + elevation * 0.001;
 }
 
+interface CalloutRect {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+}
+
 function drawMarkers(parent: SVGElement, route: Route, polyline: RoutePolyline, project: Projector, theme: DiagramTheme): number {
+  const routeScreen = polyline.segments.map((segment) => {
+    const [x1, y1] = project(segment.start);
+    const [x2, y2] = project(segment.end);
+    return [x1, y1, x2, y2] as [number, number, number, number];
+  });
+  const placed: CalloutRect[] = [];
+
   polyline.segments.forEach((segment) => {
     const routeSegment = route.segments[segment.index];
     if (!routeSegment) return;
@@ -304,7 +327,7 @@ function drawMarkers(parent: SVGElement, route: Route, polyline: RoutePolyline, 
     const startMarker = segment.index === 0 && route.origin.type ? route.origin.type : routeSegment.startMarker;
     if (startMarker && startMarker !== "none") {
       const [x, y] = project(segment.start);
-      drawCallout(parent, startMarker, x, y, theme, TERMINAL_MARKERS.has(startMarker));
+      drawCallout(parent, startMarker, x, y, theme, TERMINAL_MARKERS.has(startMarker), false, routeScreen, placed);
     }
 
     if (routeSegment.midMarker && routeSegment.midMarker !== "none") {
@@ -315,7 +338,7 @@ function drawMarkers(parent: SVGElement, route: Route, polyline: RoutePolyline, 
       };
       const [x, y] = project(mid);
       const iconOnly = ["escalator_up", "escalator_down", "stair_up", "stair_down", "bottleneck", "turnstiles"].includes(routeSegment.midMarker);
-      drawCallout(parent, routeSegment.midMarker, x, y, theme, false, iconOnly);
+      drawCallout(parent, routeSegment.midMarker, x, y, theme, false, iconOnly, routeScreen, placed);
     }
   });
 
@@ -330,15 +353,69 @@ function drawMarkers(parent: SVGElement, route: Route, polyline: RoutePolyline, 
   return 0;
 }
 
-function drawCallout(parent: SVGElement, marker: string, x: number, y: number, theme: DiagramTheme, terminal: boolean, iconOnly = false): void {
+function drawCallout(
+  parent: SVGElement,
+  marker: string,
+  x: number,
+  y: number,
+  theme: DiagramTheme,
+  terminal: boolean,
+  iconOnly: boolean,
+  routeScreen: [number, number, number, number][],
+  placed: CalloutRect[],
+): void {
   const iconSize = terminal ? 30 : 24;
-  const iconY = y - (terminal ? 48 : 40);
+  const label = iconOnly ? "" : MARKER_LABELS[marker] || "";
+  let iconY = y - (terminal ? 48 : 40);
+  for (let step = 0; step < 10; step += 1) {
+    const rect = calloutRect(x, iconY, iconSize, label);
+    if (!calloutCollides(rect, routeScreen, placed)) break;
+    iconY -= 14;
+  }
+  placed.push(calloutRect(x, iconY, iconSize, label));
+
   parent.appendChild(line(x, y - 8, x, iconY + iconSize / 2 + 4, { stroke: theme.ink, "stroke-width": 1.3 }));
   drawIcon(parent, marker, x, iconY, theme, iconSize);
-  if (iconOnly) return;
-  const label = MARKER_LABELS[marker];
   if (!label) return;
   parent.appendChild(text(label, x, iconY - iconSize / 2 - 10, { "font-size": terminal ? 11 : 10.5, "text-anchor": "middle", fill: theme.ink, "font-weight": 700 }));
+}
+
+function calloutRect(x: number, iconY: number, iconSize: number, label: string): CalloutRect {
+  const halfWidth = Math.max(iconSize / 2, label ? textWidth(label, 11) / 2 : 0) + 8;
+  return {
+    x1: x - halfWidth,
+    y1: iconY - iconSize / 2 - (label ? 22 : 4),
+    x2: x + halfWidth,
+    y2: iconY + iconSize / 2 + 4,
+  };
+}
+
+function calloutCollides(rect: CalloutRect, routeScreen: [number, number, number, number][], placed: CalloutRect[]): boolean {
+  const clearance = RIBBON_WIDTH_PX / 2 + 4;
+  const expanded: CalloutRect = { x1: rect.x1 - clearance, y1: rect.y1 - clearance, x2: rect.x2 + clearance, y2: rect.y2 + clearance };
+  if (routeScreen.some(([x1, y1, x2, y2]) => segmentIntersectsRect(x1, y1, x2, y2, expanded))) return true;
+  return placed.some((other) => rect.x1 < other.x2 && other.x1 < rect.x2 && rect.y1 < other.y2 && other.y1 < rect.y2);
+}
+
+function segmentIntersectsRect(x1: number, y1: number, x2: number, y2: number, rect: CalloutRect): boolean {
+  const inside = (px: number, py: number) => px >= rect.x1 && px <= rect.x2 && py >= rect.y1 && py <= rect.y2;
+  if (inside(x1, y1) || inside(x2, y2)) return true;
+  const edges: [number, number, number, number][] = [
+    [rect.x1, rect.y1, rect.x2, rect.y1],
+    [rect.x2, rect.y1, rect.x2, rect.y2],
+    [rect.x2, rect.y2, rect.x1, rect.y2],
+    [rect.x1, rect.y2, rect.x1, rect.y1],
+  ];
+  return edges.some(([ex1, ey1, ex2, ey2]) => segmentsCross(x1, y1, x2, y2, ex1, ey1, ex2, ey2));
+}
+
+function segmentsCross(ax1: number, ay1: number, ax2: number, ay2: number, bx1: number, by1: number, bx2: number, by2: number): boolean {
+  const orient = (px: number, py: number, qx: number, qy: number, rx: number, ry: number) =>
+    Math.sign((qx - px) * (ry - py) - (qy - py) * (rx - px));
+  return (
+    orient(ax1, ay1, ax2, ay2, bx1, by1) !== orient(ax1, ay1, ax2, ay2, bx2, by2)
+    && orient(bx1, by1, bx2, by2, ax1, ay1) !== orient(bx1, by1, bx2, by2, ax2, ay2)
+  );
 }
 
 function drawDestinationSummary(parent: SVGElement, route: Route, routeEndX: number, routeEndY: number, destinationClearance: number, canvasWidth: number, canvasHeight: number, legendY: number, scaleBoxY: number, theme: DiagramTheme): void {
